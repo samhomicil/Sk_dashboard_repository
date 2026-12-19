@@ -177,7 +177,7 @@ export const eeBySlot = (where: string) => `
  *                            "orders with food")
  */
 /** One made unit (see above), for sales aliased `s` joined to the category map aliased `c`. */
-const MADE_UNIT = `s.voided = 0 AND s.is_modifier = 0
+export const MADE_UNIT = `s.voided = 0 AND s.is_modifier = 0
                    AND s.item_name NOT LIKE 'Olo ID:%' AND s.item_name NOT LIKE '%Bundle'
                    AND (c.category IN ('Smoothies', 'Smoothie Bowls', 'Food')
                         OR (c.category IS NULL AND s.gross_sales > 0))`

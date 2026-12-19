@@ -25,6 +25,13 @@ import { scopeFor } from '@/lib/storeAccess'
  *                          by lib/hub-guard.ts requireHubToken (bearer HUB_TOKEN). Never a
  *                          session. The entry is `api/hub/` WITH the slash, so it covers
  *                          only routes under app/api/hub/ — `npm run check` holds it there.
+ *   - /api/mcp             the Pulse connector (Claude / Duet), bearer-only: app/api/mcp/route.ts
+ *                          verifies its token on every request (withMcpAuth -> lib/mcp/identity).
+ *                          Exactly `api/mcp$`, so no future /api/mcp-something skips the gate.
+ *   - /api/oauth/*         the connector's sign-in endpoints (register, token, the consent
+ *                          decision); each checks its own credential, and the decision checks
+ *                          the session itself. The consent PAGE (/oauth/authorize) stays gated.
+ *   - /.well-known/*       OAuth discovery metadata for the connector (public, no secrets)
  *   - /login               the sign-in screen
  *   - Next internals and static assets
  */
@@ -137,6 +144,6 @@ export default auth(async (req) => {
 
 export const config = {
   matcher: [
-    '/((?!api/auth|api/ingest-refresh|api/sync|api/hub/|login|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp|txt|xml|json|woff2?)$).*)',
+    '/((?!api/auth|api/ingest-refresh|api/sync|api/hub/|api/mcp$|api/oauth/|\\.well-known/|login|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp|txt|xml|json|woff2?)$).*)',
   ],
 }

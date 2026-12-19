@@ -54,7 +54,7 @@ export default function AppSidebar() {
     if (mobileOpen) setMobileOpen(false)
   }
 
-  if (pathname === '/login') return null
+  if (pathname === '/login' || pathname.startsWith('/oauth/')) return null   // full-screen sign-in pages
 
   const item = (active: boolean, extra = '') =>
     `sk-item${active ? ' active' : ''}${extra ? ' ' + extra : ''}`

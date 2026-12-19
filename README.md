@@ -144,6 +144,26 @@ Every number comes from the same core rule the screen uses; nothing is recompute
 curl -s -H "Authorization: Bearer $HUB_TOKEN" https://sk-dashboard-delta.vercel.app/api/hub/cash
 ```
 
+### Pulse connector (`/api/mcp`)
+
+The MCP server Claude, Duet and the Claude app connect to (replaces the Azure "Store
+questions" middleware). Each tool runs a screen's own GET handler in-process as the signed-in
+owner, so an answer can't disagree with the screen; `pulse_sales_breakdown` is built on the
+same `core/sources.ts` definitions. 21 read-only tools: `src/lib/mcp/tools.ts`.
+
+- **Sign-in.** Pulse is its own OAuth authorization server: `/.well-known/oauth-authorization-server`,
+  `/.well-known/oauth-protected-resource[/api/mcp]`, `/api/oauth/register` (DCR), `/oauth/authorize`
+  (consent page, behind the normal Google login), `/api/oauth/token` (PKCE S256; refresh). Client ID
+  Metadata Documents are accepted from Anthropic hosts only, and redirects only to Claude's callbacks
+  or loopback (`lib/mcp/clients.ts`). Codes, tokens and registered clients are stateless JWTs signed
+  with `MCP_TOKEN_SECRET`; rotating it signs everyone out.
+- **Who.** Owners only for now (`lib/mcp/identity.ts` `mayConnect`), re-checked on every request.
+- **How the screens' gates see the caller.** `app/api/mcp/route.ts` verifies the token and runs the
+  request inside `runAsCaller`; `agentRole()` then reports `owner`. The token itself is accepted
+  nowhere else (a 401 on any other URL), and `npm run check` holds the bypass, the token check and
+  `runAsCaller` to exactly these files.
+- **Connect:** Claude › Settings › Connectors › Add custom connector › `https://sk-dashboard-delta.vercel.app/api/mcp`.
+
 ### Google OAuth — the canonical URL matters
 
 There is **one** OAuth client for both this app and sk-bills: Google Cloud project
@@ -265,6 +285,8 @@ flag can't throttle serverless, where instances don't share memory.
 | `REFRESH_SECRET` | `x-refresh-key` for `/api/ingest-refresh` (Azure job `dash-refresh` sends it from its `refresh-key` secret). Required: with it unset the route refuses every call |
 | `HUB_TOKEN` | bearer token for the read-only hub feed `/api/hub/*` (the Nexus agent hub; see [Hub API](#hub-api-apihub)). At least 32 characters and different from `AGENT_TOKEN_*`. Unset, short or reused = every hub call is refused (401). Set it in Vercel as **Sensitive**, Production only |
 | `SK_DATA_DIR` | override for the `data/` cache location |
+| `MCP_TOKEN_SECRET` | signs the Pulse connector's codes and tokens (32+ characters). Unset = the connector is off (`/api/mcp` and its sign-in answer 503/401). Set as **Sensitive**, Production only; rotating it signs every Claude connection out |
+| `MCP_EXTRA_REDIRECTS` | optional extra OAuth redirect URIs for the connector, comma-separated |
 
 `SIGMA_CLIENT_ID` / `SIGMA_CLIENT_SECRET` are **no longer used** — the Sigma client was
 deleted. They are not set in any Vercel environment; remove any local leftovers.

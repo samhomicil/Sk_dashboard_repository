@@ -312,6 +312,39 @@ console.log('\nHub feed')
       + (strays.length ? `\n  routes outside app/api/hub that skip the session gate: ${strays.join(', ')}` : ''))
 }
 
+// ── 4d. The Pulse connector is bearer-only, owners-only, and its bypass covers nothing else ─
+// /api/mcp (Claude / Duet) and its OAuth endpoints sit outside the session gate like the hub
+// feed, so their own checks are the only gate in front of every screen, Bills and P&L included.
+console.log('\nPulse connector')
+{
+  const proxyCode = stripComments(src('proxy.ts'))
+  const matcher = proxyCode.match(/matcher:\s*\[\s*'([^']+)'/)?.[1] ?? ''
+  const alts = [...matcher.matchAll(/(?:\(\?!|\|)([^|)]*)/g)].map(m => m[1])
+  const mcpAlts = alts.filter(a => /^api\/(mcp|oauth)/.test(a) || a.includes('well-known'))
+  check('the connector\'s proxy bypass is exactly api/mcp$, api/oauth/ and \\.well-known/',
+    JSON.stringify([...mcpAlts].sort()) === JSON.stringify(['\\\\.well-known/', 'api/mcp$', 'api/oauth/'].sort()),
+    `matcher entries: ${JSON.stringify(mcpAlts)}`)
+
+  const route = FILES.find(f => f.rel === 'app/api/mcp/route.ts')
+  check('/api/mcp verifies its bearer token on every request (withMcpAuth, required)',
+    !!route && /withMcpAuth\(/.test(route.code) && /required:\s*true/.test(route.code) && /callerFromToken\(/.test(route.code),
+    'app/api/mcp/route.ts must wrap its handler in withMcpAuth(…, callerFromToken, { required: true })')
+
+  const oauthRoutes = FILES.filter(f => f.rel.startsWith('app/api/oauth/') && f.rel.endsWith('route.ts')).map(f => f.rel).sort()
+  check('the OAuth bypass covers only register, token and the consent decision',
+    JSON.stringify(oauthRoutes) === JSON.stringify(['app/api/oauth/authorize/route.ts', 'app/api/oauth/register/route.ts', 'app/api/oauth/token/route.ts']),
+    `routes under app/api/oauth: ${oauthRoutes.join(', ')}`)
+  check('the consent decision checks the session itself',
+    /\bauth\(\)/.test(FILES.find(f => f.rel === 'app/api/oauth/authorize/route.ts')?.code ?? ''),
+    'app/api/oauth/authorize/route.ts is outside the proxy gate and must call auth()')
+
+  const runners = FILES.filter(f => /runAsCaller\(/.test(f.code) && !f.rel.startsWith('lib/mcp/')).map(f => f.rel)
+  check('only /api/mcp runs requests as a connector caller', JSON.stringify(runners) === JSON.stringify(['app/api/mcp/route.ts']),
+    `runAsCaller used in: ${runners.join(', ')} — anywhere else would let a request act as an owner`)
+  check('the connector is owners-only (phase 1)', /isOwner\(/.test(src('lib/mcp/identity.ts')),
+    'lib/mcp/identity.ts mayConnect must require isOwner until store-scoped access is built')
+}
+
 // ── 5b. Wide Promise.all must bind by name ───────────────────────────────────
 // ops-week destructured a nine-element Promise.all positionally and had prior-year
 // swapped with the trailing-4-week history. Both were SalesRow[], so the types matched,

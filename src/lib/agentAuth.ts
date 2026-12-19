@@ -24,6 +24,7 @@
  */
 import { headers } from 'next/headers'
 import { timingSafeEqual } from 'crypto'
+import { currentCaller } from './mcp/context'
 
 export type AgentRole = 'owner' | 'manager'
 
@@ -46,6 +47,12 @@ function safeEqual(a: string, b: string): boolean {
  * trusted, so a placeholder value in the environment cannot open the door.
  */
 export async function agentRole(): Promise<AgentRole | null> {
+  // The Pulse connector (app/api/mcp): while one of its tools runs a screen's route
+  // in-process, the person behind it — verified in that route, and an owner, since the
+  // connector is owners-only — is the caller. lib/mcp/identity.ts sets this only for the
+  // length of a verified /api/mcp request; a connector token on any other URL is not seen.
+  if (currentCaller()) return 'owner'
+
   let presented: string | null = null
   try {
     const h = await headers()

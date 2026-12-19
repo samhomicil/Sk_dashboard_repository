@@ -181,9 +181,11 @@ export const SPEC: SpecEntry[] = [
   { pattern: 'IN *C3MS',   vendorLike: 'C3MS',    store: 'Margate', priority: 80, confirmed: true,
     enabled: false, note: 'C3MS replaced by Rockbot (Sam, 2026-10-27); bill paused.' },
   // In-store music since Oct 2026: "PST*ROCKBOT, INC." on Miramar's debit card and
-  // "Rockbot DES:… INDN:Samuel" ACH at Margate, $45 a month each.
-  { pattern: 'ROCKBOT', vendorLike: 'Rockbot', amountMin: 40, amountMax: 55, priority: 80, confirmed: true,
-    note: '$45/mo music, Miramar ~20th and Margate ~22nd; replaced C3MS' },
+  // "Rockbot DES:… INDN:Samuel" ACH at Margate. $45 each in October, then $23 from
+  // November ($10 streaming + $13 licensing; service period 15th-14th, posts ~18th).
+  // The old 40-55 range left Nov and Dec uncleared, so the floor now takes the $23.
+  { pattern: 'ROCKBOT', vendorLike: 'Rockbot', amountMin: 20, amountMax: 55, priority: 80, confirmed: true,
+    note: '$23/mo music since Nov 2026 ($45 in Oct); both stores post ~18th; replaced C3MS' },
   // Moved Margate -> Pines 2026-10-27 (Sam: "crunch is charged at pines"): Jan-May on
   // the Margate Chase card, then 6/4 and 10/27 on Pines checking ("CRUNCH CORA…").
   { pattern: 'CRUNCH CORA', vendorLike: 'Crunch Fitness', store: 'Pines',

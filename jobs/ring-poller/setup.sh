@@ -39,12 +39,19 @@ export SQL_SERVER SQL_DB SQL_USER
 SQL_PW="$SQL_PW" node "$HERE/sql.mjs" schema
 
 say "3/6  Ring sign-in"
-echo "   Next, Ring's own sign-in runs (email, password, then the 2-step code Ring sends)."
-echo "   When it prints a refresh token, copy it and paste it at the hidden prompt after it."
-read -r -p "   Press Enter to start the Ring sign-in..." _
-"$HERE/node_modules/.bin/ring-auth-cli" || true
-read -r -s -p "   Paste the refresh token: " RING_TOKEN; echo
-[ "${#RING_TOKEN}" -gt 40 ] || { echo "   That doesn't look like a refresh token. Run the script again."; exit 1; }
+# The token is read from the clipboard, not typed at a prompt: macOS Terminal accepts about
+# 1,000 characters on one input line and a Ring refresh token is longer, so a paste overflows.
+echo "   If a Ring refresh token is already on screen, copy it now (the part inside the quotes)."
+read -r -p "   Press Enter to use the token on your clipboard, or type login and Enter to sign in to Ring first: " ANS
+if [ "$ANS" = "login" ]; then
+  "$HERE/node_modules/.bin/ring-auth-cli" || true
+  read -r -p "   Copy the refresh token (inside the quotes), then press Enter: " _
+fi
+RING_TOKEN="$(pbpaste | tr -d '"[:space:]')"
+case "$RING_TOKEN" in ey*) ;; *) RING_TOKEN="";; esac
+[ "${#RING_TOKEN}" -gt 40 ] || { echo "   The clipboard doesn't hold a refresh token. Run the script again."; exit 1; }
+printf '' | pbcopy     # don't leave the token on the clipboard
+echo "   token read (${#RING_TOKEN} characters), clipboard cleared"
 RING_KEY="$(openssl rand -base64 32)"
 
 say "4/6  Building the poller image in $ACR"

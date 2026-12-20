@@ -476,5 +476,24 @@ console.log('\nInventory / order-guide core')
     'The guide covers ~450 rows; only act/soon are worth a manager\'s morning.')
 }
 
+// ── 7. The Ring poller only ever reads ───────────────────────────────────────
+// Its refresh token can do anything Sam's Ring account can, including disarming a store.
+// Pulse watches the alarm; it must never be able to change it. jobs/ sits outside src/,
+// so the walk above never sees it: read the poller directly.
+console.log('\nRing Alarm feed')
+{
+  const pollerSrc = (() => { try { return readFileSync(join(ROOT, '..', 'jobs', 'ring-poller', 'poll.mjs'), 'utf8') } catch { return '' } })()
+  const pollerCode = stripComments(pollerSrc)
+  const WRITE_CALL = /\.(setAlarmMode|disarm|armHome|armAway|soundSiren|silenceSiren|sendCommandToSecurityPanel|setLight|setSiren|setLocationMode)\s*\(/g
+  const calls = [...pollerCode.matchAll(WRITE_CALL)].map(m => m[1])
+  check('the Ring poller exists and calls nothing that changes the alarm', pollerSrc.length > 0 && calls.length === 0,
+    pollerSrc ? `write calls in jobs/ring-poller/poll.mjs: ${[...new Set(calls)].join(', ')}` : 'jobs/ring-poller/poll.mjs not found')
+  const ringCalls = [...pollerCode.matchAll(/\b(?:location|ring)\.(\w+)\s*\(/g)].map(m => m[1])
+  const allowed = new Set(['getLocations', 'getAlarmMode', 'getHistory', 'disconnect'])
+  const other = [...new Set(ringCalls.filter(c => !allowed.has(c)))]
+  check('the Ring poller calls only getLocations, getAlarmMode and getHistory', other.length === 0,
+    `other Ring calls: ${other.join(', ')}`)
+}
+
 console.log(`\n${failures === 0 ? '\x1b[32mall ' + checks + ' checks passed\x1b[0m' : `\x1b[31m${failures} of ${checks} checks FAILED\x1b[0m`}\n`)
 process.exit(failures === 0 ? 0 : 1)

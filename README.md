@@ -214,6 +214,56 @@ Everything lands in Azure SQL; this app only reads. Extractors live in sibling r
 | **SOCi** | `soci_reviews`, `soci_daily` | reviews / social |
 | **QuickBooks** | `sk_bills.*` via OAuth | P&L and other accrual reporting only |
 | **OpenBudget** | `sk_bills.QbBalance`, `/api/transactions` | **live bank balances** (anchor for the cash forecast) + raw transactions, enriched via the vendor-alias table |
+| **Ring Alarm** | `ring_poll_runs`, `ring_alarm_events` (+ `ring_history_raw`, `ring_auth`) | when each store was disarmed and armed: the opener and close checks (`pulse_alarm`, `/api/alarm`) |
+
+### Ring Alarm feed (`jobs/ring-poller`)
+
+The one extractor that lives in this repo, because it is tiny and its only reader is
+`/api/alarm`. It runs as an Azure Container Apps job every 5 minutes and writes four tables
+([schema.sql](jobs/ring-poller/schema.sql)); `/api/alarm` and the `pulse_alarm` tool read two
+of them. Owner-only (both gates): who opened and who closed is staff monitoring.
+
+- **Unofficial API.** Ring's Partner API can't see Ring Alarm (Z-Wave sensors on a base
+  station aren't supported), so the poller uses [ring-client-api](https://www.npmjs.com/package/ring-client-api).
+  It can break when Ring changes its private API; `pulse_data_health` shows it as
+  *Ring Alarm polls* going stale.
+- **Read only.** The poller may call `getLocations`, `getAlarmMode` and `getHistory`, nothing
+  else. `npm run check` fails on any call that could arm, disarm or sound the siren.
+- **v1 times are poll times.** An arm or disarm is recorded when a poll sees the mode change, so
+  it happened within the 5 minutes before (`windowMin`). Names are not filled yet:
+  `ring_history_raw` keeps Ring's own history events whole, and the parser that copies the
+  keypad or user name into `ring_alarm_events.actor_name` gets written from real rows there.
+- **The token rotates.** Ring refresh tokens expire shortly after use. The poller saves every
+  new one (AES-256-GCM, key `RING_TOKEN_KEY`) before it exits. Run **one** job execution at a
+  time. If Ring rejects the token the poller pauses itself (`ring_auth.auth_failed_at`) instead
+  of retrying; set a fresh `RING_REFRESH_TOKEN` to resume.
+
+First-time setup (Sam):
+
+1. Run `jobs/ring-poller/schema.sql` against the database.
+2. On a Mac, `npx -p ring-client-api ring-auth-cli`, sign in with Ring and its 2-step code, and
+   copy the refresh token into the job's `ring-refresh-token` secret. Never paste it in a chat.
+3. Create a random key for the token at rest: `openssl rand -base64 32` → secret `ring-token-key`.
+4. Build and create the job (pick the same resource group and Container Apps environment as
+   `dash-refresh`):
+
+   ```bash
+   az acr build -r skwellnessacr -t ring-poller:latest jobs/ring-poller
+   az containerapp job create -n ring-poller -g <rg> --environment <env> \
+     --trigger-type Schedule --cron-expression "*/5 * * * *" --parallelism 1 --replica-completion-count 1 \
+     --replica-timeout 120 --replica-retry-limit 0 \
+     --image skwellnessacr.azurecr.io/ring-poller:latest --registry-server skwellnessacr.azurecr.io \
+     --secrets sql-password=<…> ring-token-key=<…> ring-refresh-token=<…> \
+     --env-vars AZURE_SQL_SERVER=skwellness.database.windows.net AZURE_SQL_DATABASE=<db> AZURE_SQL_USER=<user> \
+       AZURE_SQL_PASSWORD=secretref:sql-password RING_TOKEN_KEY=secretref:ring-token-key \
+       RING_REFRESH_TOKEN=secretref:ring-refresh-token
+   ```
+
+5. After the first good run, `ring_auth` holds the token: remove `RING_REFRESH_TOKEN` from the job.
+6. In the Ring app, Control Center → Authorized Devices should list **Pulse**. Revoking it there
+   stops the feed at once.
+7. Give each opener and closer their own keypad code, named as Brink names them, so names line
+   up once the history parser lands.
 
 ### Gotchas that have caused real bugs
 

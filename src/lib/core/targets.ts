@@ -507,3 +507,8 @@ export const HUB_BILLS_AHEAD_DAYS = 7
  *  possible new vendors, looking back this many days. */
 export const HUB_BILLS_UNMATCHED_MIN = 25
 export const HUB_BILLS_UNMATCHED_DAYS = 14
+
+/** Ring Alarm feed (jobs/ring-poller): the poller runs every 5 minutes, so a last good poll
+ *  older than this means it has stopped and arm/disarm times may be missing, not absent.
+ *  Three missed runs, chosen 2026-12-19 with the feed; not a figure Sam set. */
+export const RING_STALE_MINUTES = 15

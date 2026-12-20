@@ -1,0 +1,17 @@
+{
+  "name": "ring-poller",
+  "private": true,
+  "type": "module",
+  "description": "Polls Ring Alarm mode and history into Azure SQL for Pulse (read only)",
+  "main": "poll.mjs",
+  "scripts": {
+    "start": "node poll.mjs"
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "dependencies": {
+    "mssql": "^12.8.9",
+    "ring-client-api": "^15.0.1"
+  }
+}

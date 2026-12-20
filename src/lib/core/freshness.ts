@@ -250,6 +250,16 @@ export const SOURCES: SourceContract[] = [
   { area: 'Ops & social', events: true, table: 'smoothieking.soci_reviews', label: 'SOCi reviews', dateColumn: 'review_date',
     cadence: 'daily', maxAgeDays: 7, fedBy: 'soci-extractor', consumers: ['Guest Voice'] },
 
+  // Ring Alarm (jobs/ring-poller, every 5 minutes, read only against Ring). The run log is the
+  // heartbeat: a row per store per poll, so a day without one means the job or its Ring token
+  // died. Arm/disarm rows land only when the mode changes, twice a day on a normal day.
+  { area: 'Ops & social', table: 'smoothieking.ring_poll_runs', label: 'Ring Alarm polls', dateColumn: 'run_at',
+    cadence: 'realtime', maxAgeDays: 1, fedBy: 'ring-poller job (jobs/ring-poller/poll.mjs)',
+    consumers: ['Alarm'] },
+  { area: 'Ops & social', events: true, table: 'smoothieking.ring_alarm_events', label: 'Ring Alarm arm and disarm', dateColumn: 'occurred_at',
+    cadence: 'realtime', maxAgeDays: 2, fedBy: 'ring-poller job (jobs/ring-poller/poll.mjs)',
+    consumers: ['Alarm', 'Margate opener and close checks'] },
+
   // ── Marketing ──────────────────────────────────────────────────────────────
   { area: 'Marketing', table: 'smoothieking.vw_marketing_promotions', label: 'Promotions', dateColumn: 'end_date',
     cadence: 'on-demand', maxAgeDays: 400, fedBy: 'manual entry', forwardLooking: true,

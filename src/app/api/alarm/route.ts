@@ -5,13 +5,16 @@ import { dateParams, badRequest } from '@/lib/core/params'
 import { etToday, etNowMinutes } from '@/lib/core/dates'
 import { STORES, RING_STALE_MINUTES } from '@/lib/core/targets'
 
-// THE RING ALARM FEED: when each store's alarm was disarmed and armed on a day, and its mode
-// now. Written by jobs/ring-poller (every 5 minutes, read only against Ring); this route only
-// reads. Owner-only: it says who opened and closed, which is staff monitoring, not a manager
-// surface. Live reads (queryLive): the poller writes straight to SQL and can't expire the cache.
+// THE RING ALARM FEED: when each store's doors opened on a day, and its alarm mode and every
+// arm and disarm. Written by jobs/ring-poller (every 5 minutes, read only against Ring); this
+// route only reads. Owner-only: it says when the store was opened and closed, which is staff
+// monitoring, not a manager surface. Live reads (queryLive): the poller writes straight to SQL
+// and can't expire the cache.
 //
-// v1 times are when the poller SAW the change, so each event carries windowMin: it happened
-// in the windowMin minutes before `at`. Names come later, from Ring's history (README).
+// DOORS are the open and close signal: Margate never arms its alarm (Sam, 2026-12-19), but
+// its door sensors report every opening at Ring's own time, to the second, armed or not.
+// Arm and disarm times are when the poller SAW the change, so each carries windowMin: it
+// happened in the windowMin minutes before `at`. Names come later, from Ring's history (README).
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -23,8 +26,11 @@ type EventRow = { store: string; minute_of_day: number; event_type: string; dete
   actor_name: string | null; actor_source: string | null; window_min: number | null }
 type PollRow = { store: string; mode: string | null; et_date: string | Date; et_min: number; age_min: number }
 type LastRun = { ok: boolean | number; error: string | null; age_min: number }
+type DoorRow = { store: string; door: string; minute_of_day: number }
 
 export type AlarmEvent = { at: number; type: string; by: string | null; source: string | null; via: string; windowMin: number | null }
+/** A door opening, minutes after midnight ET (Ring's own time). */
+export type DoorOpen = { at: number; door: string }
 export type AlarmPayload = {
   date: string
   today: string
@@ -38,6 +44,8 @@ export type AlarmPayload = {
     firstDisarm: AlarmEvent | null
     lastArm: AlarmEvent | null
     events: AlarmEvent[]
+    /** every door opening that day, oldest first; first and last are the open and close */
+    doors: { firstOpen: DoorOpen | null; lastOpen: DoorOpen | null; opens: DoorOpen[] }
   }[]
 }
 
@@ -56,9 +64,9 @@ export async function GET(req: NextRequest) {
   const stores = want === 'all' ? keys : [want]
   const inList = stores.map(s => `'${s}'`).join(', ')     // validated against STORES above
 
-  let events: EventRow[], polls: PollRow[], last: LastRun[]
+  let events: EventRow[], polls: PollRow[], last: LastRun[], doorRows: DoorRow[]
   try {
-    ;[events, polls, last] = await Promise.all([
+    ;[events, polls, last, doorRows] = await Promise.all([
       queryLive<EventRow[]>(`
         SELECT store, minute_of_day, event_type, detected_via, actor_name, actor_source,
                DATEDIFF(minute, window_from, occurred_at) AS window_min
@@ -76,6 +84,11 @@ export async function GET(req: NextRequest) {
       queryLive<LastRun[]>(`
         SELECT TOP 1 ok, error, DATEDIFF(minute, run_at, SYSUTCDATETIME()) AS age_min
         FROM smoothieking.ring_poll_runs ORDER BY run_at DESC`),
+      queryLive<DoorRow[]>(`
+        SELECT store, door, minute_of_day
+        FROM smoothieking.ring_door_events
+        WHERE business_date = '${date}' AND store IN (${inList}) AND action = 'open'
+        ORDER BY occurred_at`),
     ])
   } catch (e) {
     // Tables not created yet, or the feed never ran: say so rather than fail the screen.
@@ -83,7 +96,8 @@ export async function GET(req: NextRequest) {
     if (/invalid object name/i.test(msg)) {
       const empty: AlarmPayload = { date, today, now: etNowMinutes(), setUp: false,
         refresh: { asOf: null, asOfDate: null, ageMin: null, stale: true, lastError: 'Ring feed not set up yet (jobs/ring-poller/schema.sql)' },
-        stores: stores.map(store => ({ store, modeNow: null, modeNowAsOf: null, firstDisarm: null, lastArm: null, events: [] })) }
+        stores: stores.map(store => ({ store, modeNow: null, modeNowAsOf: null, firstDisarm: null, lastArm: null, events: [],
+          doors: { firstOpen: null, lastOpen: null, opens: [] } })) }
       return Response.json(empty)
     }
     throw e
@@ -108,6 +122,7 @@ export async function GET(req: NextRequest) {
       const mine = events.filter(e => e.store === store).map(ev)
       const poll = polls.find(p => p.store === store)
       const arms = mine.filter(e => e.type.startsWith('armed'))
+      const opens = doorRows.filter(r => r.store === store).map(r => ({ at: Number(r.minute_of_day), door: r.door }))
       return {
         store,
         modeNow: poll?.mode ? MODE[poll.mode] ?? null : null,
@@ -115,6 +130,7 @@ export async function GET(req: NextRequest) {
         firstDisarm: mine.find(e => e.type === 'disarmed') ?? null,
         lastArm: arms.length ? arms[arms.length - 1] : null,
         events: mine,
+        doors: { firstOpen: opens[0] ?? null, lastOpen: opens.length ? opens[opens.length - 1] : null, opens },
       }
     }),
   }

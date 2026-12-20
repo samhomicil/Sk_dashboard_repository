@@ -214,7 +214,7 @@ Everything lands in Azure SQL; this app only reads. Extractors live in sibling r
 | **SOCi** | `soci_reviews`, `soci_daily` | reviews / social |
 | **QuickBooks** | `sk_bills.*` via OAuth | P&L and other accrual reporting only |
 | **OpenBudget** | `sk_bills.QbBalance`, `/api/transactions` | **live bank balances** (anchor for the cash forecast) + raw transactions, enriched via the vendor-alias table |
-| **Ring Alarm** | `ring_poll_runs`, `ring_alarm_events` (+ `ring_history_raw`, `ring_auth`) | when each store was disarmed and armed: the opener and close checks (`pulse_alarm`, `/api/alarm`) |
+| **Ring Alarm** | `ring_door_events`, `ring_poll_runs`, `ring_alarm_events` (+ `ring_history_raw`, `ring_auth`) | when each store's doors opened, and any arm or disarm: the opener and close checks (`pulse_alarm`, `/api/alarm`) |
 
 ### Ring Alarm feed (`jobs/ring-poller`)
 
@@ -229,7 +229,13 @@ of them. Owner-only (both gates): who opened and who closed is staff monitoring.
   *Ring Alarm polls* going stale.
 - **Read only.** The poller may call `getLocations`, `getAlarmMode` and `getHistory`, nothing
   else. `npm run check` fails on any call that could arm, disarm or sound the siren.
-- **v1 times are poll times.** An arm or disarm is recorded when a poll sees the mode change, so
+- **Doors are the signal.** Margate never arms its alarm, so the open and close checks read the
+  door sensors: Ring's history reports every Back Door and Front Door opening to the second,
+  armed or not, and the poller copies each one into `ring_door_events` (a contact sensor's
+  `fault` is the door opening, `clear` is it closing). The first opening of the day is the opener
+  in, the last is the closer out. The lobby motion sensor fills the history fast, so the poller
+  asks for the last 200 events, enough to ride out a few failed polls.
+- **Arm and disarm times are poll times.** An arm or disarm is recorded when a poll sees the mode change, so
   it happened within the 5 minutes before (`windowMin`). Names are not filled yet:
   `ring_history_raw` keeps Ring's own history events whole, and the parser that copies the
   keypad or user name into `ring_alarm_events.actor_name` gets written from real rows there.

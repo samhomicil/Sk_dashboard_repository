@@ -62,6 +62,28 @@ const withTimeout = (p, what) => Promise.race([
 const isAuthError = e => /refresh token|invalid_grant|unauthori[sz]ed|\b401\b|2fa|two.factor/i.test(String(e?.message ?? e))
 const short = e => String(e?.message ?? e).slice(0, 1000)
 
+// ── doors: a contact sensor's "fault" is the door opening, "clear" is it closing ─────────
+// Shape read off Margate's real history (2026-12-19): body[0].general.v2.deviceType is
+// 'sensor.contact', body[0].impulse.v1[].impulseType is 'fault' or 'clear', the sensor's
+// name and room are in body[0].context.v1, Ring's time and id in context. Back Door is named
+// for its door; the front one is "Contact Sensor 61711" in room "Front Door", so a generic
+// sensor name falls back to the room.
+const HISTORY_LIMIT = 200
+const titleCase = s => String(s).trim().toLowerCase().replace(/\b\w/g, c => c.toUpperCase())
+function doorEvent(item) {
+  const ctx = item?.context ?? {}
+  const body = Array.isArray(item?.body) ? item.body[0] : null
+  if (body?.general?.v2?.deviceType !== 'sensor.contact') return null
+  const impulses = (body?.impulse?.v1 ?? []).map(i => i?.impulseType)
+  const action = impulses.includes('fault') ? 'open' : impulses.includes('clear') ? 'close' : null
+  const ts = Number(ctx.eventOccurredTsMs)
+  if (!action || !ctx.eventId || !Number.isFinite(ts)) return null
+  const v1 = body?.context?.v1 ?? {}
+  const device = v1.deviceName ?? ctx.affectedEntityName ?? null
+  const named = device && !/^contact sensor\b/i.test(device) ? device : null
+  return { eventId: String(ctx.eventId), door: titleCase(named ?? v1.roomName ?? device ?? 'Door'), device, action, at: new Date(ts) }
+}
+
 // ── store mapping: RING_LOCATION_STORES='{"<location id>":"margate"}', else by name ─────
 function storeFor(location) {
   const map = process.env.RING_LOCATION_STORES ? JSON.parse(process.env.RING_LOCATION_STORES) : {}
@@ -139,8 +161,10 @@ async function main() {
                     VALUES (@store, @loc, @at, @from, @bd, @mod, @type, @fm, @tm, 'poll')`)
         }
 
-        // 3) Ring's own alarm history, kept whole for the parser that adds names (README)
-        const history = await withTimeout(location.getHistory({ limit: 50, category: 'alarm' }), 'getHistory')
+        // 3) Ring's own alarm history, kept whole for the parser that adds names (README).
+        //    The lobby motion sensor fills it fast (50 events in 85 minutes on 2026-12-19), so
+        //    ask for HISTORY_LIMIT: a door opening must still be in the page if a few polls fail.
+        const history = await withTimeout(location.getHistory({ limit: HISTORY_LIMIT, category: 'alarm' }), 'getHistory')
         for (const item of Array.isArray(history) ? history : []) {
           const payload = JSON.stringify(item)
           const hash = createHash('sha256').update(payload).digest('hex')
@@ -151,6 +175,22 @@ async function main() {
             .query(`IF NOT EXISTS (SELECT 1 FROM smoothieking.ring_history_raw WHERE hash = @h)
                     INSERT INTO smoothieking.ring_history_raw (hash, store, location_id, payload, first_seen)
                     VALUES (@h, @store, @loc, @p, @at)`)
+
+          // 4) door openings and closings, at Ring's own time (Margate never arms, so these are
+          //    its open and close signal)
+          const door = doorEvent(item)
+          if (door) {
+            const et = etParts(door.at)
+            await pool.request()
+              .input('id', sql.VarChar(64), door.eventId).input('store', sql.VarChar(16), store)
+              .input('loc', sql.VarChar(64), location.id).input('door', sql.NVarChar(64), door.door)
+              .input('dev', sql.NVarChar(64), door.device).input('act', sql.VarChar(8), door.action)
+              .input('at', sql.DateTime2(3), door.at).input('bd', sql.Date, et.date).input('mod', sql.Int, et.minute)
+              .query(`IF NOT EXISTS (SELECT 1 FROM smoothieking.ring_door_events WHERE event_id = @id)
+                      INSERT INTO smoothieking.ring_door_events
+                        (event_id, store, location_id, door, device_name, action, occurred_at, business_date, minute_of_day)
+                      VALUES (@id, @store, @loc, @door, @dev, @act, @at, @bd, @mod)`)
+          }
         }
 
         await logRun(store, location.id, mode, true, null)

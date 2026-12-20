@@ -56,3 +56,22 @@ CREATE TABLE smoothieking.ring_history_raw (
   payload      nvarchar(max)  NOT NULL,
   first_seen   datetime2(0)   NOT NULL
 );
+
+-- Every door opening and closing, from Ring's own history: a contact sensor's "fault" impulse
+-- is the door opening, "clear" is it closing. Exact to the second (Ring's eventOccurredTsMs).
+-- Margate never arms its alarm, so the doors are its open and close signal.
+IF OBJECT_ID('smoothieking.ring_door_events') IS NULL
+CREATE TABLE smoothieking.ring_door_events (
+  event_id       varchar(64)    NOT NULL CONSTRAINT pk_ring_door_events PRIMARY KEY,  -- Ring's context.eventId
+  store          varchar(16)    NOT NULL,
+  location_id    varchar(64)    NOT NULL,
+  door           nvarchar(64)   NOT NULL,   -- "Back Door", "Front Door": the sensor's name, or its room when the name is generic
+  device_name    nvarchar(64)   NULL,       -- the sensor's own name in Ring
+  action         varchar(8)     NOT NULL,   -- open | close
+  occurred_at    datetime2(3)   NOT NULL,   -- UTC
+  business_date  date           NOT NULL,   -- America/New_York
+  minute_of_day  int            NOT NULL,   -- minutes after midnight ET, as on the Now screen
+  created_at     datetime2(0)   NOT NULL CONSTRAINT df_ring_door_events_created DEFAULT SYSUTCDATETIME()
+);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_ring_door_events_store_date')
+CREATE INDEX ix_ring_door_events_store_date ON smoothieking.ring_door_events (store, business_date, occurred_at);

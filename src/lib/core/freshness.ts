@@ -252,11 +252,15 @@ export const SOURCES: SourceContract[] = [
 
   // Ring Alarm (jobs/ring-poller, every 5 minutes, read only against Ring). The run log is the
   // heartbeat: a row per store per poll, so a day without one means the job or its Ring token
-  // died. Arm/disarm rows land only when the mode changes, twice a day on a normal day.
+  // died. Arm/disarm rows land only when the mode changes (Margate never arms); door rows land
+  // with every opening, busiest when the store is open.
   { area: 'Ops & social', table: 'smoothieking.ring_poll_runs', label: 'Ring Alarm polls', dateColumn: 'run_at',
     cadence: 'realtime', maxAgeDays: 1, fedBy: 'ring-poller job (jobs/ring-poller/poll.mjs)',
     consumers: ['Alarm'] },
   { area: 'Ops & social', events: true, table: 'smoothieking.ring_alarm_events', label: 'Ring Alarm arm and disarm', dateColumn: 'occurred_at',
+    cadence: 'realtime', maxAgeDays: 2, fedBy: 'ring-poller job (jobs/ring-poller/poll.mjs)',
+    consumers: ['Alarm', 'Margate opener and close checks'] },
+  { area: 'Ops & social', events: true, table: 'smoothieking.ring_door_events', label: 'Ring door openings', dateColumn: 'occurred_at',
     cadence: 'realtime', maxAgeDays: 2, fedBy: 'ring-poller job (jobs/ring-poller/poll.mjs)',
     consumers: ['Alarm', 'Margate opener and close checks'] },
 

@@ -238,7 +238,8 @@ of them. Owner-only (both gates): who opened and who closed is staff monitoring.
   time. If Ring rejects the token the poller pauses itself (`ring_auth.auth_failed_at`) instead
   of retrying; set a fresh `RING_REFRESH_TOKEN` to resume.
 
-First-time setup (Sam):
+First-time setup (Sam). `bash jobs/ring-poller/setup.sh` on the Mac does steps 1 to 4 and the
+first run, asking for the SQL password and the Ring token at hidden prompts. By hand:
 
 1. Run `jobs/ring-poller/schema.sql` against the database.
 2. On a Mac, `npx -p ring-client-api ring-auth-cli`, sign in with Ring and its 2-step code, and

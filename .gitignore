@@ -52,3 +52,7 @@ src/pfg_extractor/out/
 src/pfg_extractor/credentials.json
 src/pfg_extractor/token.json
 *.sigmabak
+
+# lock-poller setup venv (jobs/lock-poller/setup.sh)
+/jobs/lock-poller/.venv/
+__pycache__/

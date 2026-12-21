@@ -495,5 +495,29 @@ console.log('\nRing Alarm feed')
     `other Ring calls: ${other.join(', ')}`)
 }
 
+// The Schlage lock poller is Python in jobs/lock-poller. Its sign-in can do anything Sam's
+// Schlage Home account can, so the job and its setup helper may only read: no lock or
+// unlock, no setting, no code or notification change, and every raw request is a GET.
+// The access-code list carries each code's digits; nothing may read that field.
+console.log('\nSchlage lock feed')
+{
+  const LOCK_FILES = ['poll.py', 'setup_tool.py']
+  const pyCode = (f: string) => {
+    try {
+      return readFileSync(join(ROOT, '..', 'jobs', 'lock-poller', f), 'utf8')
+        .replace(/"""[\s\S]*?"""/g, '""').replace(/(^|\s)#[^\n]*/g, '$1')    // docstrings (and SQL) and comments
+    } catch { return '' }
+  }
+  const sources = LOCK_FILES.map(f => ({ f, code: pyCode(f) }))
+  const WRITE_CALL = /\.(lock|unlock|set_\w+|save|delete|add_access_code|send_command|_put_attributes|_toggle|put_lock_attributes|change_lock_state|create_notification|update_notification|delete_notification)\s*\(/g
+  const writes = sources.flatMap(s => [...s.code.matchAll(WRITE_CALL)].map(m => `${s.f}: .${m[1]}(`))
+  check('the lock poller exists and calls nothing that changes the lock', sources.every(s => s.code.length > 0) && writes.length === 0,
+    sources.some(s => !s.code) ? `missing: ${sources.filter(s => !s.code).map(s => s.f).join(', ')}` : writes.join('\n'))
+  const raw = sources.flatMap(s => [...s.code.matchAll(/\.request\(\s*["'](\w+)["']/g)].map(m => `${s.f}: ${m[1]}`))
+  check('every raw Schlage request in the lock poller is a GET', raw.every(r => r.endsWith(': get')), raw.filter(r => !r.endsWith(': get')).join(', '))
+  const pins = sources.filter(s => /["']accessCode["']/.test(s.code)).map(s => s.f)
+  check('the lock poller never reads a keypad code\'s digits', pins.length === 0, `reads "accessCode" in: ${pins.join(', ')}`)
+}
+
 console.log(`\n${failures === 0 ? '\x1b[32mall ' + checks + ' checks passed\x1b[0m' : `\x1b[31m${failures} of ${checks} checks FAILED\x1b[0m`}\n`)
 process.exit(failures === 0 ? 0 : 1)

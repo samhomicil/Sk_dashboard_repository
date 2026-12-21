@@ -1,0 +1,7 @@
+# lock-poller (jobs/lock-poller/poll.py). Pinned: pyschlage is unofficial and its API moves;
+# 2026.11.2 is the release poll.py was written against (Arrive be459 support, logs, codes).
+pyschlage==2026.11.2
+pycognito==2024.5.1
+pymssql==2.4.8
+cryptography==51.0.1
+tzdata

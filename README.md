@@ -215,6 +215,7 @@ Everything lands in Azure SQL; this app only reads. Extractors live in sibling r
 | **QuickBooks** | `sk_bills.*` via OAuth | P&L and other accrual reporting only |
 | **OpenBudget** | `sk_bills.QbBalance`, `/api/transactions` | **live bank balances** (anchor for the cash forecast) + raw transactions, enriched via the vendor-alias table |
 | **Ring Alarm** | `ring_door_events`, `ring_poll_runs`, `ring_alarm_events` (+ `ring_history_raw`, `ring_auth`) | when each store's doors opened, and any arm or disarm: the opener and close checks (`pulse_alarm`, `/api/alarm`) |
+| **Schlage lock** | `lock_events`, `lock_poll_runs` (+ `lock_auth`) | every lock and unlock of Pines' smart lock, who and how, and whether it is locked now: the Pines opener and close checks (`pulse_lock`, `/api/lock`) |
 
 ### Ring Alarm feed (`jobs/ring-poller`)
 
@@ -271,6 +272,39 @@ first run, asking for the SQL password and the Ring token at hidden prompts. By 
    stops the feed at once.
 7. Give each opener and closer their own keypad code, named as Brink names them, so names line
    up once the history parser lands.
+
+### Schlage lock feed (`jobs/lock-poller`)
+
+Pines has a Schlage Arrive (BE459WB) Wi-Fi deadbolt. An Azure Container Apps job polls it every
+5 minutes and writes three tables ([schema.sql](jobs/lock-poller/schema.sql)); `/api/lock` and
+the `pulse_lock` tool read two of them. Owner-only (both gates), like the Ring feed.
+
+- **Unofficial API.** Schlage's partner API doesn't cover the Arrive, so the poller uses
+  [pyschlage](https://github.com/dknowles2/pyschlage) (Home Assistant's Schlage library), pinned
+  in [requirements.txt](jobs/lock-poller/requirements.txt). It reads the same cloud the Schlage
+  Home app does and can break when Schlage changes it; `pulse_data_health` shows it as
+  *Schlage lock polls* going stale.
+- **Read only.** The poller may list the account's locks, read a lock's history and read the
+  NAMES of its keypad codes, nothing else. `npm run check` fails on any lock, unlock, setting,
+  code or notification change, on any raw request that isn't a GET, and on reading a code's
+  digits (the code list carries them; only id and name are kept).
+- **Only mapped locks.** `LOCK_DEVICE_STORES` (`{"<device id>":"pines"}`, written by setup)
+  names the store's lock. Any other lock on the account (a home lock) is skipped unread.
+- **Times are the lock's own**, to the second, so `at` is exact. `method` tells outside from
+  inside: keypad, key, app or one-touch is someone at the door; thumbturn is from inside. `by`
+  is the keypad code's name or the app user, so names only line up if each person has their
+  own code named as Brink names them.
+- **Sign-in.** Email and password (job secret `schlage-password`). The Cognito tokens are kept
+  between runs (AES-256-GCM, key `LOCK_TOKEN_KEY`) so a run refreshes a token instead of
+  signing in; the password is used only when the refresh token stops working. If Schlage
+  rejects the password the poller pauses itself (`lock_auth.auth_failed_at`) rather than retry
+  into an account lockout. Re-running setup resumes it.
+
+Setup (Sam): `bash jobs/lock-poller/setup.sh` on the Mac. It asks for the SQL password, the
+Schlage Home email and password (hidden), signs in from the Mac first and lists the account's
+locks so you pick the Pines one, then builds the image, creates the job (every 5 minutes, one
+run at a time) and shows the first poll. Offline tests: `jobs/lock-poller/.venv/bin/python -m
+unittest test_poll` from that folder.
 
 ### Gotchas that have caused real bugs
 

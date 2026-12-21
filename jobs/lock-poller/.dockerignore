@@ -1,0 +1,7 @@
+.venv
+__pycache__
+*.pyc
+setup.sh
+setup_tool.py
+schema.sql
+test_poll.py

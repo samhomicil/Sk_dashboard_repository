@@ -155,6 +155,14 @@ const TOOLS: Tool[] = [
     caveats: "Times are minutes after midnight ET (384 = 6:24 AM). Door openings (doors) are Ring's own times; they reach Pulse within one 5-minute poll. Margate does not arm its alarm, so doors, not arm and disarm, show when it opened and closed. Arm and disarm times are when the poller SAW the change: it happened in the windowMin minutes before; by and source are null until names come from Ring's history. If refresh.stale is true or setUp is false, say first that door openings may be missing, not absent. modeNow is as of modeNowAsOf.",
     load: () => import('@/app/api/alarm/route'),
   },
+  {
+    name: 'pulse_lock', title: 'Lock', feeds: ['Lock'],
+    description: "Schlage smart lock by store for a day: every unlock and lock with who did it (the keypad code's name, or the app user) and how (keypad, key, app, thumbturn from inside), the first unlock and last lock of the day, plus whether the door is locked right now, battery and jams. Polled from Schlage every 5 minutes. Pines only.",
+    input: z.object({ store, date: date.optional().describe('YYYY-MM-DD, America/New_York. Default today.') }),
+    params: a => ({ store: str(a.store), date: str(a.date) }),
+    caveats: "Times are minutes after midnight ET (384 = 6:24 AM), the lock's own time to the second; entries reach Pulse within one 5-minute poll. method keypad, key, app, remote or one_touch is someone at the lock or the app; thumbturn is from inside, so an opener walking in shows as keypad or key, not thumbturn. by is null when the code has no name or a shared code was used. now.locked is as of now.asOf; locked null means Schlage could not tell (lock offline, see now.online). lock null means that store has no lock in the feed: only Pines has one. If refresh.stale is true or setUp is false, say first that lock entries may be missing, not absent, and that locked-now may be out of date.",
+    load: () => import('@/app/api/lock/route'),
+  },
   // ── inventory ───────────────────────────────────────────────────────────────────
   {
     name: 'pulse_order', title: 'Order', feeds: ['Inventory Order', 'Inventory'],

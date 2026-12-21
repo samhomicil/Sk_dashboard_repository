@@ -512,3 +512,8 @@ export const HUB_BILLS_UNMATCHED_DAYS = 14
  *  older than this means it has stopped and arm/disarm times may be missing, not absent.
  *  Three missed runs, chosen 2026-12-19 with the feed; not a figure Sam set. */
 export const RING_STALE_MINUTES = 15
+
+/** Schlage lock feed (jobs/lock-poller): polled every 5 minutes like Ring, so the same three
+ *  missed runs. Past this, lock and unlock entries may be missing, not absent, and the lock's
+ *  "locked now" is out of date. Chosen 2026-12-21 with the feed; not a figure Sam set. */
+export const LOCK_STALE_MINUTES = 15

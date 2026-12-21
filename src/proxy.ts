@@ -56,6 +56,8 @@ const OWNER_APIS = [
   '/api/refresh',
   // Who disarmed and armed each store (Ring Alarm feed): staff monitoring, owners only.
   '/api/alarm',
+  // Who unlocked and locked each store (Schlage lock feed): staff monitoring, owners only.
+  '/api/lock',
   // /api/employees/roster and /api/employees/profile are deliberately NOT here any more:
   // managers read the crew, pay included, because they do the hiring (Sam, 2026-09-29).
   // Both routes stay fail-closed in-handler and are store-locked (store-guard.ts), so a

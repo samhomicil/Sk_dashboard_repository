@@ -264,6 +264,16 @@ export const SOURCES: SourceContract[] = [
     cadence: 'realtime', maxAgeDays: 2, fedBy: 'ring-poller job (jobs/ring-poller/poll.mjs)',
     consumers: ['Alarm', 'Margate opener and close checks'] },
 
+  // Schlage lock (jobs/lock-poller, every 5 minutes, read only against Schlage). The run log
+  // is the heartbeat: a row per lock per poll. Lock history rows land with every lock and
+  // unlock, so a quiet day is real only when the run log is fresh.
+  { area: 'Ops & social', table: 'smoothieking.lock_poll_runs', label: 'Schlage lock polls', dateColumn: 'run_at',
+    cadence: 'realtime', maxAgeDays: 1, fedBy: 'lock-poller job (jobs/lock-poller/poll.py)',
+    consumers: ['Lock'] },
+  { area: 'Ops & social', events: true, table: 'smoothieking.lock_events', label: 'Schlage lock and unlock history', dateColumn: 'occurred_at',
+    cadence: 'realtime', maxAgeDays: 2, fedBy: 'lock-poller job (jobs/lock-poller/poll.py)',
+    consumers: ['Lock', 'Pines opener and close checks'] },
+
   // ── Marketing ──────────────────────────────────────────────────────────────
   { area: 'Marketing', table: 'smoothieking.vw_marketing_promotions', label: 'Promotions', dateColumn: 'end_date',
     cadence: 'on-demand', maxAgeDays: 400, fedBy: 'manual entry', forwardLooking: true,
